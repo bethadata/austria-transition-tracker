@@ -44,6 +44,36 @@ def current_branch():
     return run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
 
 
+def sync():
+    """Bring the checkout up to date with origin before a build.
+
+    Manual drops reach the home server through git: they are committed and pushed
+    from the desktop, and the server builds from its own clone. Without a pull
+    first, the nightly run builds on whatever drops the clone last saw -- a stale
+    chart that looks exactly like a source with no new data -- and its push is
+    rejected as non-fast-forward the first time the desktop has pushed since.
+
+    --rebase, because an earlier run whose push failed leaves a local
+    "Automatic dashboard update" commit that has to go on top of origin.
+    --autostash, because the same checkout may be a desktop with uncommitted work
+    in the tree; that work is put back, never discarded. A conflict aborts the
+    rebase and raises, so the caller skips the run instead of building on a
+    half-rebased tree.
+    """
+    branch = current_branch()
+    if branch != PUBLISH_BRANCH:
+        raise RuntimeError(
+            "Refusing to sync '%s' -- only '%s' is built and published." % (branch, PUBLISH_BRANCH)
+        )
+    logger.info("Pulling from github ...")
+    try:
+        result = run(["git", "pull", "--rebase", "--autostash"])
+    except RuntimeError:
+        run(["git", "rebase", "--abort"], check=False)
+        raise
+    logger.info(result.stdout.strip() or "Up to date.")
+
+
 def publish():
     branch = current_branch()
     if branch != PUBLISH_BRANCH:

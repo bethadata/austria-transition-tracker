@@ -3,9 +3,10 @@
 
     python scheduler.py
 
-Was `main.py`. Note that this has to stay running on one PC, which is why the
-workspace TASKS.md carries the question of moving it to a GitHub Actions cron --
-the manual data drops are what make that hard.
+Was `main.py`. It runs on the home server (workspace TASKS.md §5), not in a
+GitHub Actions cron: nine of eleven sources are manual drops, and they reach the
+server through git -- committed and pushed from the desktop, pulled here before
+every build.
 """
 
 import uvicorn 
@@ -17,11 +18,15 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from pipeline import main as build_charts
 from scrape import scrape_all
-from publish import publish
+from publish import publish, sync
 
-def build_dashboard(): 
+def build_dashboard():
     try:
         logger.info("Starting dashboard build...")
+        # First, and fatal on failure: a build that skips the pull uses stale
+        # manual drops and cannot push. A missed night is visible in the log; a
+        # stale chart is not visible anywhere.
+        sync()
         scrape_all()
         # pipeline.main, not pipeline.build: build() only registers charts.
         # Writing the manifest and pruning stale data files happen around it,
