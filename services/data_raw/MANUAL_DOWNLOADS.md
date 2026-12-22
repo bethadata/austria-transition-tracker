@@ -115,6 +115,13 @@ column, with two header rows above the table (`skiprows=2`) and a comma decimal 
 
 *Written from a refresh actually performed (2026-08-26).*
 
+> **Automated since 2026-12-18.** `scrape.py` runs `download/statistik_austria.py`, which
+> scrapes both landing pages below and fetches any registrations workbook, preliminary stock
+> file or yearbook newer than what is in `Fahrzeuge/`, under its web name. The steps below
+> are the fallback when a run logs a warning, and still describe what the files are. The
+> web name is `DE2_…` with **one** underscore; the hand-saved July 2026 copy has two. The
+> readers accept both.
+
 | | |
 |---|---|
 | **Feeds** | the Transport page: new registrations by fuel, the fleet stock, and the BEV brand charts |
@@ -198,16 +205,22 @@ makes a genuinely misread block look like ordinary churn.
 |---|---|
 | **Feeds** | the Buildings page: installed heating systems, absolute and share |
 | **Read by** | `sources/statistik_austria.py` |
-| **Goes to** | `data_raw/statistik_austria/08Heizungen2003Bis2024NachBundeslaendernUndVerwendetemEnergietraeger.xlsx` |
-| **Source** | https://www.statistik.at/statistiken — Mikrozensus, Energieeinsatz der Haushalte |
+| **Goes to** | `data_raw/statistik_austria/<nn>Heizungen<von>Bis<bis>NachBundeslaendernUndVerwendetemEnergietraeger.{xlsx,ods}` |
+| **Source** | https://www.statistik.at/statistiken/energie-und-umwelt/energie/energieeinsatz-der-haushalte — table 08, linked as `/fileadmin/pages/100/08Heizungen…ods` |
 | **Cadence** | biennial |
 
-The filename carries the year range and **the reader names it literally**, so a new survey
-means editing `PATH` in that module as well as dropping the file. The workbook holds one
-block per two-year survey starting in 2003; the reader derives the years from the block
-count rather than from a hardcoded end year.
+> **Automated since 2026-12-19**, with the air-conditioning table below: `scrape.py` runs
+> `download/statistik_austria.py`, which fetches an edition whose `<bis>` year is newer than
+> any on disk. The steps here are the fallback.
 
-*Not yet written down:* the exact table number and the download path on statistik.at.
+**Matched by pattern since 2026-12-19.** The reader used to name
+`08Heizungen2003Bis2024….xlsx` literally, so the next survey would have been a file it never
+opened. It now takes the newest `<bis>` year, accepts an optional `DE2_`/`DE2__` prefix and
+either extension, and reads the first survey year off the filename. The website serves the
+2003–2024 edition as `.ods`; it reads identically to the `.xlsx` on disk (checked
+2026-12-19), which is why the `.xlsx` was not replaced. The workbook holds one block per
+two-year survey starting in 2003; the reader derives the years from the block count rather
+than from a hardcoded end year.
 
 **Same survey, second table:** the air-conditioning drop below comes out of the same
 Mikrozensus. Refreshing one is a good moment to look for the other.
@@ -273,18 +286,29 @@ thing on the chart that says so.
 | **Source** | StatCube, the Statistik Austria data cube (Versorgungsbilanzen / food balances) |
 | **Cadence** | annual |
 
-Two CSV exports, matched by prefix, newest-wins on the ISO date StatCube writes into the
-filename:
+**Save the export exactly as StatCube names it** (`table_<date>.csv`) into
+`data_raw/statistik_austria/`, next to the older ones; never rename, never delete.
+Since 2026-12-19 the reader (`sources/statcube.py`):
 
-- `meat_consumption_StatCube_table_<date>.csv`
-- `milk-consumption_StatCube_table_<date>.csv`
+- **recognises meat vs milk by the title line** — "Versorgungsbilanz für Fleisch …" /
+  "… für Milch …" — so the filename only has to carry StatCube's date. The older exports
+  keep their hand-given `meat_consumption_…` / `milk-consumption_…` names and still count;
+- **reads either export layout**: the long table (`Produkte;Werte;Jahr;Anzahl`, every export
+  up to 2024) and the pivot (one block per product, years as columns — the 2026-12-19 meat
+  export). Which StatCube export option is chosen no longer matters;
+- **takes each year from the newest export that still reports it.** The 2026 meat export
+  starts in 1995, the 2024 ones in 1994; newest-file-wins would have dropped 1994. It is
+  also how revisions arrive (the 2026 export revised 2021–2023 and footnotes 2025 `1)`,
+  "revidierte Ergebnisse").
 
-Keep the prefixes exactly as written — note that one uses `-` and the other `_` before
-`consumption`; that is how the existing files are named, and the prefix is what is matched.
-The reader needs the German product names listed in `MEAT_TYPES` / `MILK_TYPES` and a
-`Werte` measure.
+The reader needs the German product names in `MEAT_TYPES` / `MILK_TYPES` and the measures
+`Menschlicher Verzehr` (meat) / `NAHRUNGSVERBRAUCH` (milk), with their `pro Kopf in kg`
+variants, and raises naming the product if one is missing.
 
-*Not yet written down:* the StatCube table id and the selection saved for the export.
+**Meat (2026-12-19 export):** table "Versorgungsbilanz für Fleisch nach Arten ab 1995 in
+Tonnen", *Produkte nach Werte nach Jahr*, all products, all measures, all years. Free guest
+access is enough. *Still not written down:* the StatCube table id and the milk selection —
+record them on the next milk export.
 
 ---
 
@@ -372,16 +396,21 @@ does not go looking for the chart they belong to:
 
 ---
 
-## The two automated sources, for contrast
+## The automated sources, for contrast
 
-Neither belongs in this file's workflow, but knowing which is which is the point of it:
+None belongs in this file's workflow, but knowing which is which is the point of it. All
+run from `poetry run python scrape.py`:
 
-| Source | Command | Target |
-|---|---|---|
-| eurostat monthly/yearly tables | `poetry run python scrape.py` | `data_raw/eurostat/` (git-ignored) |
-| E-Control MoMeGes electricity | `poetry run python scrape.py` | `data_raw/e_control/` (git-ignored) |
-| eurostat full energy balance | `poetry run python -m download.energy_balance` | `data_raw/eurostat/energy_balances/` |
+| Source | Target |
+|---|---|
+| eurostat monthly/yearly tables | `data_raw/eurostat/` (git-ignored) |
+| E-Control MoMeGes electricity | `data_raw/e_control/` (git-ignored) |
+| eurostat full energy balance | `data_raw/eurostat/energy_balances/` (git-ignored) |
+| Statistik Austria vehicles | `data_raw/statistik_austria/Fahrzeuge/` (tracked) |
+| Statistik Austria heating systems, air conditioners | `data_raw/statistik_austria/` (tracked) |
 
-The energy balance sits between the two categories: it is scripted, but it walks roughly
-eighty requests per year and eurostat publishes a new balance year about every eighteen
-months, so it is run **by hand, about annually**, not from `scrape.py`.
+The energy balance was a manual annual step until 2026-12-19 — roughly eighty requests per
+year — and was forgotten: eurostat had published 2025 and nothing had read it. `scrape.py`
+now asks one cell per missing year first and walks only the years that answer. It never
+re-fetches a cached year; a revision upstream needs
+`poetry run python -m download.energy_balance <year>`.

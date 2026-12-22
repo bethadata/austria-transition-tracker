@@ -34,22 +34,31 @@ DATASETS = (
     # Livestock. These were commented out for long enough that the four cached
     # files went stale and could not be rebuilt from a fresh clone at all --
     # `eurostat/` is git-ignored, so the chart's only data existed on one PC.
-    # `month: M12` is the December census, which is the series the chart shows.
+    # `month: M11_M12` is the end-of-year census, which is the series the chart
+    # shows. eurostat recoded it from `M12` in late 2026 and rejects the old code
+    # with HTTP 400 (INVALID_QUERY_DIMENSION_VALUE), which aborted the whole
+    # scrape -- E-Control included -- at the first livestock table.
     {"name": "bovine_population", "code": "apro_mt_lscatl",
-     "options": ["animals"], "filters": {"month": "M12"}},
+     "options": ["animals"], "filters": {"month": "M11_M12"}},
     {"name": "pig_population", "code": "apro_mt_lspig",
-     "options": ["animals"], "filters": {"month": "M12"}},
+     "options": ["animals"], "filters": {"month": "M11_M12"}},
     {"name": "sheep_population", "code": "apro_mt_lssheep",
-     "options": ["animals"], "filters": {"month": "M12"}},
+     "options": ["animals"], "filters": {"month": "M11_M12"}},
     {"name": "goat_population", "code": "apro_mt_lsgoat",
-     "options": ["animals"], "filters": {"month": "M12"}},
+     "options": ["animals"], "filters": {"month": "M11_M12"}},
     # Fossil fuels, monthly
     {"name": "gas", "code": "NRG_CB_GASM", "options": ["siec", "nrg_bal"]},
     {"name": "coal", "code": "NRG_CB_SFFM", "options": ["siec", "nrg_bal"]},
     {"name": "oil", "code": "NRG_CB_OILM", "options": ["siec", "nrg_bal"]},
     # Vehicles
     {"name": "cars", "code": "road_eqr_carpda", "options": ["mot_nrg"]},
-    {"name": "cars", "code": "road_eqs_carpda", "options": ["mot_nrg"]},
+    # `leg_form: TOTAL` -- eurostat split the car stock by owner (legal vs physical
+    # person) in late 2026, putting those rows *before* the total for some fuels.
+    # `select()` takes the first matching row, so unfiltered the EV stock read 0
+    # for 2023-24 (the owner split is only published from 2025) and the
+    # company-owned share for 2025: a fleet that silently halved. No error.
+    {"name": "cars", "code": "road_eqs_carpda", "options": ["mot_nrg"],
+     "filters": {"leg_form": "TOTAL"}},
     {"name": "lorries", "code": "road_eqr_lormot", "options": ["mot_nrg"]},
     # Single-fuel cuts of the yearly energy balance
     {"name": "natural_gas_en_bal", "code": "nrg_bal_c",

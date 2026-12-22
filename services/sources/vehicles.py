@@ -33,8 +33,8 @@ literal `[2019, 2020, ..., 2025]` in two modules, so a newly dropped file for th
 next year was silently ignored -- the chart did not break, it just stopped
 moving, which is the failure mode nobody notices.
 
-**Category, not fuel.** `FUEL_CATEGORIES` collapses eurostat's fourteen motor
-energies into the six a reader thinks in. The order is the palette order.
+**Category, not fuel.** `FUEL_CATEGORIES` collapses eurostat's motor energies,
+by code, into the six a reader thinks in. The order is the palette order.
 """
 
 import os
@@ -56,7 +56,11 @@ FAHRZEUGE_DIR = DATA_RAW + "/statistik_austria/Fahrzeuge"
 #: 2026 (`DE2__Neuzulassungen...`); `_SUFFIX` covers the move from .xlsx to .ods
 #: in the same change. Both halves are optional on purpose -- the files already
 #: on disk keep their old names and remain the only source for their years.
-_PREFIX = r"(?:[A-Za-z0-9]+__)?"
+#: One *or* two underscores: the website links `DE2_Neuzulassungen...`, and the
+#: copy saved by hand in 2026 arrived as `DE2__...`. Requiring two made the
+#: file under its real name invisible -- found when `download/statistik_austria`
+#: started fetching it by that name.
+_PREFIX = r"(?:[A-Za-z0-9]+_{1,2})?"
 _SUFFIX = r"\.(?:xlsx|ods)$"
 
 REGISTRATIONS_RE = re.compile(
@@ -72,24 +76,95 @@ BESTAND_DATE_RE = re.compile(r"am (\d{2})\.(\d{2})\.(\d{4})")
 #: used the second, the 2026 ones the first. Tried in order.
 BESTAND_SHEETS = ("Pkw_nach_Kraftstoff", "Pkw")
 
-#: eurostat motor energies grouped into the six categories the charts show.
-#: Order is the legend and palette order and is a CVD-safety decision.
+#: eurostat motor energies grouped into the six categories the charts show,
+#: by *code*, never by label. Order is the legend and palette order and is a
+#: CVD-safety decision.
+#:
+#: Labels were matched literally until December 2026, and two silent losses
+#: came out of that. eurostat writes `Natural gas [GAS]`; the list said
+#: `Natural Gas [GAS]`, so every gas car (~2,000 a year) was missing from
+#: "Other" and from the fleet total, for as long as anyone can tell. And eurostat
+#: stopped breaking out bi-fuel and biofuel cars, which took another ~1,700 a
+#: year with it. Neither raised anything.
+#:
+#: "Other" is therefore no list at all: it is `ALT - ELC`, the alternative-energy
+#: aggregate minus electricity. That holds whatever eurostat decides to itemise
+#: inside ALT (in the lorry table CNG is *a part of* GAS, so summing the items
+#: would double count), and it makes the six categories add up to eurostat's own
+#: TOTAL, which `fuel_categories()` asserts.
 FUEL_CATEGORIES = {
-    "Diesel": ["Diesel (excluding hybrids) [DIE_X_HYB]"],
-    "Gasoline": ["Petrol (excluding hybrids) [PET_X_HYB]"],
-    "Hybrid": ["Hybrid electric-petrol [ELC_PET_HYB]",
-               "Hybrid diesel-electric [ELC_DIE_HYB]"],
-    "Hybrid plugin": ["Plug-in hybrid diesel-electric [ELC_DIE_PI]",
-                      "Plug-in hybrid petrol-electric [ELC_PET_PI]"],
-    "Electric": ["Electricity [ELC]"],
-    "Other": ["Liquefied petroleum gases (LPG) [LPG]",
-              "Natural Gas [GAS]",
-              "Hydrogen and fuel cells [HYD_FCELL]",
-              "Bioethanol [BIOETH]",
-              "Biodiesel [BIODIE]",
-              "Bi-fuel [BIFUEL]",
-              "Other [OTH]"],
+    "Diesel": ["DIE_X_HYB"],
+    "Gasoline": ["PET_X_HYB"],
+    "Hybrid": ["ELC_PET_HYB", "ELC_DIE_HYB"],
+    "Hybrid plugin": ["ELC_DIE_PI", "ELC_PET_PI"],
+    "Electric": ["ELC"],
+    "Other": None,  # ALT - ELC, see above
 }
+
+_CODE_RE = re.compile(r"\[([A-Z0-9_]+)\]\s*$")
+
+#: Aggregates (TOTAL = PET + DIE + ALT) and the items eurostat itemises inside
+#: ALT, which "Other" covers as a residual. A code outside these and outside
+#: FUEL_CATEGORIES is one nobody has placed, and its vehicles would be lost.
+_AGGREGATES = {"TOTAL", "PET", "DIE", "ALT"}
+_ALT_ITEMS = {"GAS", "CNG", "LNG", "LPG", "HYD_FCELL", "BIOETH", "BIODIE",
+              "BIFUEL", "REN_OTH", "OTH"}
+
+
+def fuel_categories(table, options, periods):
+    """{category: {period: count}} for one eurostat vehicle table.
+
+    Summing subtypes into a category, so an absent or unpublished cell counts
+    as 0 (the documented exception to "null is not zero").
+
+    Raises on a motor-energy code with data that no category accounts for:
+    with matching by code, a new or renamed code is the way vehicles would
+    now go missing. A shortfall against TOTAL only warns, because eurostat's
+    own subtotals are not always itemised -- light lorries' PET in 2025 is
+    589 vehicles more than PET_X_HYB + ELC_PET_HYB, in a table with no plug-in
+    code, and no category can claim those without guessing.
+    """
+    labels = {}
+    for label in table["mot_nrg"].dropna().unique():
+        m = _CODE_RE.search(str(label))
+        if m:
+            labels[m.group(1)] = label
+
+    def row(code):
+        if code not in labels:
+            return {p: 0.0 for p in periods}
+        selected = eurostat.select(table, dict(options, mot_nrg=labels[code]), "NR")
+        return {p: (0.0 if np.isnan(selected.get(p, np.nan)) else selected[p])
+                for p in periods}
+
+    out = {}
+    for category, codes in FUEL_CATEGORIES.items():
+        if codes is None:
+            alt, elc = row("ALT"), row("ELC")
+            out[category] = {p: alt[p] - elc[p] for p in periods}
+        else:
+            rows = [row(code) for code in codes]
+            out[category] = {p: sum(r[p] for r in rows) for p in periods}
+
+    mapped = {c for codes in FUEL_CATEGORIES.values() if codes for c in codes}
+    for code in sorted(set(labels) - mapped - _AGGREGATES - _ALT_ITEMS):
+        if any(row(code).values()):
+            raise ValueError(
+                "%s: eurostat motor-energy code %s (%s) carries data but belongs "
+                "to no fuel category; place it in FUEL_CATEGORIES or _ALT_ITEMS"
+                % (options, code, labels[code]))
+
+    if "TOTAL" in labels:
+        total = row("TOTAL")
+        for p in periods:
+            summed = sum(out[c][p] for c in FUEL_CATEGORIES)
+            if total[p] and abs(summed - total[p]) > 0.001 * total[p]:
+                logger.warning(
+                    "%s %s: fuel categories sum to %d, eurostat TOTAL is %d -- "
+                    "eurostat leaves %d unitemised"
+                    % (options, p, summed, total[p], total[p] - summed))
+    return out
+
 
 #: Statistik Austria names its files with umlaut-free month names but its *sheets*
 #: with the real ones, so both spellings are needed.
@@ -149,18 +224,7 @@ def new_registrations_monthly():
     # source is better and completely replaces it, so extending this range would
     # only add years that are immediately overwritten.
     eurostat_years = [2013, 2014, 2015, 2016, 2017, 2018]
-    yearly = {}
-    for category, motors in FUEL_CATEGORIES.items():
-        yearly[category] = {str(year): 0 for year in eurostat_years}
-        for motor in motors:
-            selected = eurostat.select(table, {"mot_nrg": motor}, "NR")
-            for year in eurostat_years:
-                # Summing subtypes into a category: a motor energy the source
-                # does not list contributes nothing, so a gap is 0 here. It is
-                # not 0 in eurostat.select, where a gap is a gap.
-                value = selected[str(year)]
-                if not np.isnan(value):
-                    yearly[category][str(year)] += value
+    yearly = fuel_categories(table, {}, [str(y) for y in eurostat_years])
 
     months = pd.date_range(start=datetime(eurostat_years[0], 1, 1),
                            end=datetime(eurostat_years[-1], 12, 1), freq="MS")
@@ -240,16 +304,7 @@ def yearly_by_fuel(name, code, options=None):
             last = year
 
     years = list(range(first, last + 1))
-    counts = {}
-    for category, motors in FUEL_CATEGORIES.items():
-        counts[category] = {str(year): 0 for year in years}
-        for motor in motors:
-            options["mot_nrg"] = motor
-            selected = eurostat.select(table, options, "NR")
-            for year in years:
-                value = selected[str(year)]
-                if not np.isnan(value):
-                    counts[category][str(year)] += value
+    counts = fuel_categories(table, options, [str(y) for y in years])
 
     times = pd.date_range(start=datetime(years[0], 1, 1),
                           end=datetime(years[-1], 1, 1), freq="YS")

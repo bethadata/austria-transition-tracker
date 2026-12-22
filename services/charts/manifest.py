@@ -87,7 +87,7 @@ _SOURCE_KEYS = {
     "eurostat_and_own_estimation": "own_estimation",
     "eurostat_and_own_estimation_data_of_not_fully_available_years_are_projected":
         "own_estimation_projected",
-    "eurostat_energy_balances_up_to_2015_e_control_from_2015_up_to_6_2026":
+    "eurostat_energy_balances_up_to_2015_e_control_from_2015":
         "eurostat_econtrol_spliced",
 }
 

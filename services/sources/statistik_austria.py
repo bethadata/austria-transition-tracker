@@ -68,11 +68,39 @@ from paths import DATA_RAW
 
 import series as S
 
-PATH = (DATA_RAW + "/statistik_austria/"
-        "08Heizungen2003Bis2024NachBundeslaendernUndVerwendetemEnergietraeger.xlsx")
+HEATING_DIR = DATA_RAW + "/statistik_austria"
 
-#: First year of the first survey block in the workbook.
-FIRST_YEAR = 2003
+#: Matched by pattern, never named literally. The path used to be a literal
+#: `...2003Bis2024....xlsx`, so the next survey (`...2003Bis2026...`) would have
+#: been a file this module never opened -- the chart just stops moving. Same
+#: optional pieces as the air-conditioning drop below: export prefix with one or
+#: two underscores, leading table number, either extension. The first survey
+#: year comes from the name rather than from a constant.
+HEATING_RE = re.compile(
+    r"(?:[A-Za-z0-9]+_{1,2})?\d*Heizungen(\d{4})Bis(\d{4})"
+    r"NachBundeslaendernUndVerwendetemEnergietraeger\.(?:xlsx|ods)$", re.I)
+
+
+def heating_file():
+    """(path, first survey year) of the newest heating workbook on disk.
+
+    Newest wins outright here, unlike the air-conditioning drop: every edition
+    so far restates the whole series from 2003. If one ever starts later, the
+    block count no longer lines up with the years and `heating_systems()`
+    would need the per-wave walk `air_conditioners()` does.
+    """
+    found = []
+    for entry in sorted(os.listdir(HEATING_DIR)):
+        m = HEATING_RE.match(entry)
+        if m:
+            found.append((int(m.group(2)), -int(m.group(1)),
+                          HEATING_DIR + "/" + entry))
+    if not found:
+        raise FileNotFoundError(
+            "no Heizungen<von>Bis<bis>...Energietraeger workbook in %s -- see "
+            "data_raw/MANUAL_DOWNLOADS.md" % HEATING_DIR)
+    _, first, path = max(found)
+    return path, -first
 
 #: Years covered by one survey block.
 YEARS_PER_SURVEY = 2
@@ -99,7 +127,8 @@ _COUNT_COLUMN = 'Anzahl Wohnungen („Hauptwohnsitze“) insgesamt'
 
 def heating_systems():
     """(shares in %, absolute counts) of dwellings by primary heating carrier."""
-    raw = pd.read_excel(PATH, skiprows=1, sheet_name="Österreich")
+    path, first_year = heating_file()
+    raw = pd.read_excel(path, skiprows=1, sheet_name="Österreich")
     raw = raw.fillna(0)
     for wrong, right in _FOOTNOTES.items():
         raw = raw.replace(wrong, right)
@@ -119,7 +148,7 @@ def heating_systems():
                          % {k: len(v) for k, v in counts.items()})
 
     n = lengths.pop()
-    times = pd.date_range(start="%i-01-01" % FIRST_YEAR, periods=n, freq="YS")
+    times = pd.date_range(start="%i-01-01" % first_year, periods=n, freq="YS")
 
     absolute = S.wrap([(label, S.series(times, np.array(counts[label], dtype=float)))
                        for label in CARRIERS])
@@ -142,7 +171,7 @@ AIR_CONDITIONING_DIR = DATA_RAW + "/statistik_austria"
 #: either extension is taken -- the same three-way change the vehicles drop went
 #: through in one release.
 _AIR_CONDITIONING_RE = re.compile(
-    r"(?:[A-Za-z0-9]+__)?\d*Sanierungsmassnahmen(?:Und)?Klimaanlagen"
+    r"(?:[A-Za-z0-9]+_{1,2})?\d*Sanierungsmassnahmen(?:Und)?Klimaanlagen"
     r"(\d{4})(\d{4})\.(?:xlsx|ods)$", re.I)
 
 #: The title line above each block. The wave is read out of it, so a block whose

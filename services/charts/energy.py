@@ -116,7 +116,11 @@ def _electricity():
     monthly = econtrol.monthly_generation()
     spliced, last_month, last_year = _splice_econtrol(yearly, monthly)
 
-    source = ("%s up to 2015, E-control from 2015 up to %i/%i"
+    # The end month goes in brackets because `manifest._source` drops every
+    # parenthetical before deriving the key. Written bare, the key carried the
+    # month, so each refresh minted a new one and the page showed the raw key
+    # (pinned once, for 6/2026, in `_SOURCE_KEYS`; 10/2026 slipped through).
+    source = ("%s up to 2015, E-control from 2015 (up to %i/%i)"
               % (BALANCE_SOURCE, last_month, last_year))
 
     chart("elec_energy_use",
