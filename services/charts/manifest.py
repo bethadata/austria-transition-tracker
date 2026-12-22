@@ -295,7 +295,9 @@ def register(chart_id, title, unit, data_plot, view, time_res,
         _scale(payload, unit_fac)
 
     os.makedirs(PUBLIC_DATA, exist_ok=True)
-    with open("%s/%s.json" % (PUBLIC_DATA, cid), "w", encoding="utf-8") as fp:
+    path = "%s/%s.json" % (PUBLIC_DATA, cid)
+    payload["updated"] = _carried_date(path, payload, "updated")
+    with open(path, "w", encoding="utf-8") as fp:
         json.dump(payload, fp, separators=(",", ":"), ensure_ascii=False)
 
     chart = {
@@ -354,6 +356,35 @@ def register(chart_id, title, unit, data_plot, view, time_res,
 # Finalisation
 # ---------------------------------------------------------------------------
 
+def _carried_date(path, payload, key):
+    """The date already on disk if nothing but that date would change, else today.
+
+    Stamping today's date unconditionally made every run rewrite all 89 data
+    files and the manifest. On the home server's nightly schedule that meant a
+    commit and a deploy every night whether or not any source had published, so
+    publish.py's "No changes, no push" could never fire, and the footer said
+    "updated today" for data weeks old. The date now means "last changed".
+    """
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    try:
+        with open(path, encoding="utf-8") as fp:
+            old = json.load(fp)
+    except (FileNotFoundError, ValueError):
+        return today
+    if key in old and {k: v for k, v in old.items() if k != key} == \
+            {k: v for k, v in payload.items() if k != key}:
+        return old[key]
+    return today
+
+
+def _chart_date(cid):
+    try:
+        with open("%s/%s.json" % (PUBLIC_DATA, cid), encoding="utf-8") as fp:
+            return json.load(fp).get("updated", "")
+    except (FileNotFoundError, ValueError):
+        return ""
+
+
 def _write_json(path, payload):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fp:
@@ -368,10 +399,14 @@ def finalize(prune=True, write_seed=True):
     Jekyll: nothing ever deleted the output of a chart that had been renamed or
     switched off, so they stayed committed and served.
     """
-    manifest = {
-        "generated": datetime.date.today().strftime("%Y-%m-%d"),
-        "charts": _charts,
-    }
+    manifest = {"charts": _charts}
+    # Moves only when a chart's data or its manifest entry changed. Each chart
+    # file's own "updated" stays put when its values do, so comparing those
+    # dates plus the entries is enough; see _carried_date for why it matters.
+    newest = max((_chart_date(c["id"]) for c in _charts), default="")
+    manifest["generated"] = _carried_date(PUBLIC_DATA + "/manifest.json", manifest, "generated")
+    if newest > manifest["generated"]:
+        manifest["generated"] = newest
     _write_json(PUBLIC_DATA + "/manifest.json", manifest)
 
     removed = []
