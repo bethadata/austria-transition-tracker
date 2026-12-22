@@ -2,7 +2,7 @@
 name = "austria-transition-tracker-data"
 version = "0.1.0"
 description = "Data pipeline for the Austria Transition Tracker: scrape, model, and emit the frontend chart contract."
-authors = ["Bernhard Thaler <bernhard.thaler@lec.tugraz.at>"]
+authors = ["Bernhard Thaler <158581605+bethadata@users.noreply.github.com>"]
 license = "MIT"
 # The repository README is one level up, outside this Poetry project.
 readme = "../README.md"
