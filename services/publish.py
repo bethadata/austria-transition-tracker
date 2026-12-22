@@ -10,6 +10,7 @@ import subprocess
 
 from loguru import logger
 
+import check_contract
 from paths import BASEPATH
 
 
@@ -89,6 +90,20 @@ def publish():
 
     if status.stdout.strip() == "":
         logger.info("No changes, no push.")
+        return False
+
+    # The gate. This commits unattended on the home server, and every class of
+    # bug check_contract catches -- a chart without a data file, a manifest
+    # series absent from the data, an all-null series, a missing locale key --
+    # renders as a blank or quietly wrong chart, not as an error. Refusing here
+    # leaves the build uncommitted in the tree; the next night's pull autostashes
+    # it and the pipeline overwrites it.
+    charts, problems = check_contract.check()
+    if problems:
+        logger.error(
+            "Contract check failed, not publishing: %d problem(s) across %d charts\n  - %s"
+            % (len(problems), len(charts), "\n  - ".join(problems))
+        )
         return False
 
     logger.info("Pushing to github ...")
