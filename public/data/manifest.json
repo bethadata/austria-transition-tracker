@@ -116,13 +116,13 @@
       "id": "consumption_natural_gas_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 7
+          "month": 12
         },
         "observed_rest_of_year": {
-          "month": 7
+          "month": 12
         },
         "observed_to_date": {
-          "month": 6
+          "month": 11
         }
       },
       "order": 1,
@@ -166,13 +166,13 @@
       "id": "consumption_gasoline_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_to_date": {
-          "month": 6
+          "month": 10
         }
       },
       "order": 5,
@@ -216,13 +216,13 @@
       "id": "consumption_diesel_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_to_date": {
-          "month": 6
+          "month": 10
         }
       },
       "order": 7,
@@ -264,13 +264,13 @@
       "id": "consumption_heating_oil_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_to_date": {
-          "month": 6
+          "month": 10
         }
       },
       "order": 9,
@@ -312,13 +312,13 @@
       "id": "consumption_refinery_gas_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_rest_of_year": {
-          "month": 7
+          "month": 11
         },
         "observed_to_date": {
-          "month": 6
+          "month": 10
         }
       },
       "order": 11,
@@ -360,13 +360,13 @@
       "id": "consumption_hard_coal_electricity_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_to_date": {
-          "month": 5
+          "month": 9
         }
       },
       "order": 13,
@@ -408,13 +408,13 @@
       "id": "consumption_hard_coal_industry_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_to_date": {
-          "month": 5
+          "month": 9
         }
       },
       "order": 15,
@@ -456,13 +456,13 @@
       "id": "consumption_hard_coal_coke_ovens_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_to_date": {
-          "month": 5
+          "month": 9
         }
       },
       "order": 17,
@@ -504,13 +504,13 @@
       "id": "consumption_coke_oven_coke_yearly",
       "labels": {
         "extrapolated_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_rest_of_year": {
-          "month": 6
+          "month": 10
         },
         "observed_to_date": {
-          "month": 5
+          "month": 9
         }
       },
       "order": 19,
@@ -2112,10 +2112,10 @@
         "skoda",
         "audi",
         "byd",
-        "renault",
         "cupra",
-        "hyundai",
+        "renault",
         "mercedes",
+        "hyundai",
         "kia",
         "other",
         "total"
@@ -2146,10 +2146,10 @@
         "skoda",
         "audi",
         "byd",
-        "renault",
         "cupra",
-        "hyundai",
+        "renault",
         "mercedes",
+        "hyundai",
         "kia",
         "other"
       ],
@@ -2178,10 +2178,10 @@
         "skoda",
         "audi",
         "byd",
-        "renault",
         "cupra",
-        "hyundai",
+        "renault",
         "mercedes",
+        "hyundai",
         "kia",
         "other",
         "total"
@@ -2212,10 +2212,10 @@
         "skoda",
         "audi",
         "byd",
-        "renault",
         "cupra",
-        "hyundai",
+        "renault",
         "mercedes",
+        "hyundai",
         "kia",
         "other"
       ],
@@ -2284,5 +2284,5 @@
       "unit": "share_pct"
     }
   ],
-  "generated": "2026-08-29"
+  "generated": "2026-12-19"
 }
