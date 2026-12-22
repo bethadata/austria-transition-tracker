@@ -6,6 +6,11 @@ authors = ["Bernhard Thaler <bernhard.thaler@lec.tugraz.at>"]
 license = "MIT"
 # The repository README is one level up, outside this Poetry project.
 readme = "../README.md"
+# A pipeline, not a package: nothing is built or installed from this folder. In
+# package mode every fresh `poetry install` ended in "No file/folder found for
+# package austria-transition-tracker-data" and exit 1 after installing the
+# dependencies -- unnoticed in a long-lived checkout, fatal to a scripted setup.
+package-mode = false
 
 [tool.poetry.dependencies]
 python = "^3.11"
