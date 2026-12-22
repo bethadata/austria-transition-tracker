@@ -9,33 +9,50 @@ server through git -- committed and pushed from the desktop, pulled here before
 every build.
 """
 
-import uvicorn 
-from loguru import logger 
-from apscheduler.triggers.cron import CronTrigger 
+import os
+import subprocess
+import sys
+
+import uvicorn
+from loguru import logger
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from apscheduler.schedulers.background import BackgroundScheduler 
+from apscheduler.schedulers.background import BackgroundScheduler
 
-from pipeline import main as build_charts
-from scrape import scrape_all
-from publish import publish, sync
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Every step runs in a fresh interpreter, never imported into this process.
+# The scheduler lives for months and pulls new code every night; an imported
+# pipeline is the code as it was when the service started. That bit on the very
+# first start on the server: the process imported publish and manifest, then
+# sync() pulled the contract gate and the date-stamp fix -- and the run that
+# followed would have pushed with neither, because both were already in memory.
+STEPS = [
+    # First, and fatal on failure: a build that skips the pull uses stale manual
+    # drops and cannot push. A missed night is visible in the log; a stale chart
+    # is not visible anywhere.
+    ("sync", ["-c", "from publish import sync; sync()"]),
+    ("scrape", ["scrape.py"]),
+    # pipeline.py runs main(), not build(): build() only registers charts, and
+    # without the manifest written and stale files pruned around it the frontend
+    # reads a manifest that predates the run.
+    ("pipeline", ["pipeline.py"]),
+    # publish() gates on check_contract before it commits anything.
+    ("publish", ["publish.py"]),
+]
+
 
 def build_dashboard():
-    try:
-        logger.info("Starting dashboard build...")
-        # First, and fatal on failure: a build that skips the pull uses stale
-        # manual drops and cannot push. A missed night is visible in the log; a
-        # stale chart is not visible anywhere.
-        sync()
-        scrape_all()
-        # pipeline.main, not pipeline.build: build() only registers charts.
-        # Writing the manifest and pruning stale data files happen around it,
-        # and without them the frontend reads a manifest that predates the run.
-        build_charts()
-        publish()
-        logger.info("Dashboard build completed.")
-    except Exception as e:
-        logger.exception("Dashboard build failed!")
+    logger.info("Starting dashboard build...")
+    for name, args in STEPS:
+        result = subprocess.run([sys.executable] + args, cwd=HERE)
+        if result.returncode != 0:
+            logger.error("Dashboard build failed at step '%s' (exit %d); nothing after it ran."
+                         % (name, result.returncode))
+            return False
+    logger.info("Dashboard build completed.")
+    return True
 
 
 ### scheduler process 
