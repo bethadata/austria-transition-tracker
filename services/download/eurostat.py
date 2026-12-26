@@ -11,6 +11,9 @@ the upstream sources have moved.
 """
 
 import os
+import time
+
+import requests
 
 # The PyPI `eurostat` client, not this module: absolute imports are the default,
 # so `download.eurostat` and `eurostat` do not collide. Worth knowing before
@@ -22,6 +25,39 @@ from loguru import logger
 from paths import DATA_RAW
 
 EUROSTAT_DIR = DATA_RAW + "/eurostat"
+
+#: Seconds to wait before each retry of a failed eurostat call. eurostat's API
+#: answered the very first request of the night of 2026-12-25 with a bare
+#: HTTP 500 ("EJB Exception") and served the same URL fine 24 h later; with no
+#: retry that one response aborted the scrape and with it the whole nightly
+#: build. ~12 min in all is affordable at 00:01 and outlasts a short outage.
+RETRY_DELAYS = (30, 120, 600)
+
+
+def _transient(exc):
+    """Whether a failed call is worth repeating: the server's fault, not ours.
+
+    A 4xx is never retried. It means the request itself is wrong -- that is how
+    the livestock `M12` -> `M11_M12` recoding surfaced -- and must fail loudly
+    on the first attempt rather than twelve minutes later.
+    """
+    if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+        return True
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status is not None and status >= 500
+
+
+def _call(fn, *args, **kwargs):
+    """Run one eurostat client call, retrying transient server failures."""
+    for attempt, delay in enumerate(RETRY_DELAYS + (None,), start=1):
+        try:
+            return fn(*args, **kwargs)
+        except requests.RequestException as exc:
+            if delay is None or not _transient(exc):
+                raise
+            logger.warning("eurostat %s failed (attempt %d): %s -- retrying in %d s"
+                           % (fn.__name__, attempt, exc, delay))
+            time.sleep(delay)
 
 #: The datasets, in download order. `options` are the dimensions whose codes get
 #: expanded to labels; `filters` narrow the request itself, which matters for
@@ -92,14 +128,14 @@ def download_and_save(name, code, options=(), geo=("AT",), filters=None,
     request = {"startPeriod": start_period, "geo": list(geo)}
     expansions = {}
     for option in options:
-        codes = eurostat.get_par_values(code, option)
-        names = eurostat.get_dic(code, option, frmt="dict")
+        codes = _call(eurostat.get_par_values, code, option)
+        names = _call(eurostat.get_dic, code, option, frmt="dict")
         expansions[option] = (codes, names)
         request[option] = codes
     for key, value in (filters or {}).items():
         request[key] = value
 
-    data = eurostat.get_data_df(code, filter_pars=request)
+    data = _call(eurostat.get_data_df, code, filter_pars=request)
 
     # Code -> "Label [CODE]", so the filters in sources/ read as the labels a
     # reader sees on eurostat's own site and carry the code for provenance.
